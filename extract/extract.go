@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/schollz/progressbar/v3"
@@ -12,12 +13,26 @@ import (
 
 const MAX_CAPACITY = 30 * 1024 * 1024 //10MB
 
+func getOutputStream(filename string) *os.File {
+	out, err := os.Create(filename + ".txt")
+	if err != nil {
+		fmt.Println("Error creating output file: ", err)
+		os.Exit(1)
+	}
+	return out
+}
+
 func main() {
 	filePath := flag.String("i", "", "Path to the input file")
 	start := flag.String("start", "", "Pattern/Filter to match the start lines")
 	end := flag.String("end", "", "Pattern/Filter to match the end lines")
-	outFile := flag.String("o", "output.txt", "Path to the output file")
+	outputThreshold := flag.Int("max-output", 50000, "Maximum lines an output file can contain before created new one")
 	flag.Parse()
+
+	if *outputThreshold <= 0 {
+		fmt.Println("Please provide a non-negative integer more than 0 for max-output")
+		os.Exit(1)
+	}
 
 	if *filePath == "" {
 		fmt.Println("Please provide a file path using -i")
@@ -31,11 +46,9 @@ func main() {
 	}
 	defer file.Close()
 
-	out, err := os.Create(*outFile)
-	if err != nil {
-		fmt.Println("Error creating output file: ", err)
-		os.Exit(1)
-	}
+	outFilename := "output"
+	outputFileCount := 1
+	out := getOutputStream(outFilename)
 	defer out.Close()
 
 	info, err := file.Stat()
@@ -60,6 +73,7 @@ func main() {
 
 	var bytesRead int64
 
+	outputCount := 0
 	for scanner.Scan() {
 		line := scanner.Text()
 
@@ -87,8 +101,15 @@ func main() {
 		}
 
 		if result != "" {
+			if outputCount == *outputThreshold {
+				out = getOutputStream(outFilename + strconv.Itoa(outputFileCount))
+				outputFileCount++
+				outputCount = 0
+			}
+
 			result = strings.TrimRight(result, " ") + "\n"
 			_, _ = out.WriteString(result)
+			outputCount++
 		}
 	}
 
